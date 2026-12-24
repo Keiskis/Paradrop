@@ -31,7 +31,7 @@ The gun fires in bursts of 4 rounds. You can't hold the trigger and spray foreve
 
 Shoot a parachute and the trooper falls like a stone, taking out anyone standing below him.
 
-<img src="phone.png" alt="Paradrop on a phone" width="300">
+<img src="paradrop.png" alt="Paradrop on a phone" width="300">
 
 ## Running it
 
