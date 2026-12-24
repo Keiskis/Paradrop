@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Paradrop</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Figtree:wght@400;700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#0b0d1f;--ink:#e9ecff;--dim:#8f96c8;--bez:#1c2046;--red:#ff3b30;--grn:#22e04a;--blu:#3a6bff}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+h1,.px{font-family:"Press Start 2P",monospace;font-weight:400}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{max-width:1000px;margin:0 auto;padding:22px 16px 10px;display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline}
+h1{margin:0;font-size:clamp(26px,5vw,40px);line-height:1.05;color:var(--red);text-shadow:3px 3px 0 #0033aa}
+header p{margin:0;color:var(--dim);max-width:60ch}
+</style>
+<header>
+  <h1>Paradrop</h1>
+  <p>Shoot down helicopters, jets and paratroopers before they blow up your turret.</p>
+</header>
+
+<style>
+.bezel{max-width:1000px;margin:0 auto;padding:0 16px}
+.tv{position:relative;background:linear-gradient(#262b5c,var(--bez));border-radius:18px;padding:clamp(8px,2vw,18px);box-shadow:0 0 0 2px #31376f inset,0 18px 40px #0008}
+canvas{display:block;width:100%;aspect-ratio:8/5;background:#000;border-radius:8px;image-rendering:pixelated;touch-action:none;cursor:crosshair}
+.tv::after{content:"";position:absolute;inset:clamp(8px,2vw,18px);border-radius:8px;pointer-events:none;background:repeating-linear-gradient(#0000 0 2px,#0003 2px 3px)}
+.brand{display:flex;justify-content:flex-end;padding:10px 6px 0}
+.led{width:9px;height:9px;border-radius:50%;background:var(--red);box-shadow:0 0 8px var(--red);display:inline-block;margin-left:8px;vertical-align:middle}
+</style>
+<section class="bezel">
+  <div class="tv">
+    <canvas id="scr" width="640" height="400" aria-label="Game screen"></canvas>
+    <div class="brand"><i class="led"></i></div>
+  </div>
+</section>
+
+<style>
+.bar{max-width:1000px;margin:14px auto 0;padding:0 16px;display:flex;flex-wrap:wrap;gap:10px}
+button{font:12px "Press Start 2P",monospace;min-height:44px;padding:0 16px;border:0;border-radius:10px;background:#252a5a;color:var(--ink);cursor:pointer;box-shadow:0 3px 0 #0006}
+button.go{background:var(--red);color:#fff}
+button:focus-visible{outline:3px solid #ffd23a;outline-offset:2px}
+button:active{transform:translateY(2px);box-shadow:none}
+</style>
+<div class="bar">
+  <button id="bStart" class="go">Start</button>
+  <button id="bPause">Pause</button>
+  <button id="bSound">Sound: on</button>
+</div>
+
+<style>
+.info{max-width:1000px;margin:18px auto 40px;padding:0 16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:16px}
+.info div{background:#14183a;border-radius:14px;padding:16px 18px}
+.info h2{margin:0 0 10px;font:13px "Press Start 2P",monospace;color:var(--grn)}
+.info ul{margin:0;padding:0;list-style:none}
+.info li{display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-bottom:1px solid #232856}
+.info li:last-child{border:0}
+.info b{color:#ffd23a;font-weight:700;white-space:nowrap}
+.info p{margin:0;color:var(--dim)}
+</style>
+<section class="info">
+  <div>
+    <h2>Controls</h2>
+    <ul>
+      <li><span>Rotate barrel</span><b>← → or A D</b></li>
+      <li><span>Fire</span><b>Space or ↑</b></li>
+      <li><span>Mouse or finger</span><b>aim and hold</b></li>
+      <li><span>Pause / sound</span><b>P / M</b></li>
+    </ul>
+  </div>
+  <div>
+    <h2>Points</h2>
+    <ul>
+      <li><span>Helicopter</span><b>10</b></li>
+      <li><span>Jet</span><b>20</b></li>
+      <li><span>Bomb</span><b>30</b></li>
+      <li><span>Trooper or parachute</span><b>5</b></li>
+      <li><span>Every shot</span><b>−1</b></li>
+    </ul>
+  </div>
+  <div>
+    <h2>Rules</h2>
+    <p>Shoot a parachute and the trooper drops like a stone, taking out anyone standing below. When four troopers gather on one side of the turret, they storm it. After half a minute, jets arrive with bombs aimed straight at the turret.</p>
+  </div>
+</section>
+
+<script>
+// Paradrop - remake of the old BK-0011 paratrooper game
+{
+const cv = document.getElementById('scr'), g = cv.getContext('2d');
+g.imageSmoothingEnabled = false;
+
+const W = 640, H = 400;
+const GROUND = 372, GUN_X = 320, GUN_Y = GROUND - 34;
+const col = { k: '#000', b: '#3a6bff', g: '#22e04a', r: '#ff3b30', w: '#f4f4f4', y: '#ffd23a', d: '#118a2c' };
+const font = sz => sz + 'px "Press Start 2P", monospace';
+
+// burst fire: 4 rounds, then a short break
+const BURST = 4, SHOT_GAP = 0.09, BURST_PAUSE = 0.5;
+
+const sprites = {
+  heli: [
+    "................",
+    ".......gg.......",
+    "g.....gggggg....",
+    "gg..ggggggbbg...",
+    "gggggggggggbbg..",
+    "g.....ggggggggg.",
+    "........g...g...",
+    "......gggggggg..",
+  ],
+  jet: [
+    "rr..............",
+    "rrr.............",
+    ".rrrrrrrrrrrww..",
+    "rrrrrrrrrrrrrrrr",
+    "....rrrr........",
+  ],
+  man: [
+    "..www..",
+    "..www..",
+    "wwwwwww",
+    "wwwwwww",
+    ".wwwww.",
+    ".ww.ww.",
+    ".ww.ww.",
+  ],
+  man2: [
+    "..www..",
+    "..www..",
+    "wwwwwww",
+    "wwwwwww",
+    ".wwwww.",
+    ".w...w.",
+    "w.....w",
+  ],
+  chute: [
+    "...rrrrr...",
+    ".rrrwrwrrr.",
+    "rrrrrrrrrrr",
+    "w....w....w",
+    ".w...w...w.",
+  ],
+  bomb: [
+    ".w.",
+    "rrr",
+    "rrr",
+    ".r.",
+  ],
+};
+
+function makeSprite(rows, flip) {
+  const sc = 2, c = document.createElement('canvas');
+  c.width = rows[0].length * sc;
+  c.height = rows.length * sc;
+  const x = c.getContext('2d');
+  for (let j = 0; j < rows.length; j++) {
+    for (let i = 0; i < rows[j].length; i++) {
+      const ch = rows[j][i];
+      if (ch == '.') continue;
+      x.fillStyle = col[ch];
+      const xi = flip ? rows[j].length - 1 - i : i;
+      x.fillRect(xi * sc, j * sc, sc, sc);
+    }
+  }
+  return c;
+}
+const img = {};
+for (const name in sprites) {
+  img[name] = makeSprite(sprites[name], false);
+  img[name + 'F'] = makeSprite(sprites[name], true);
+}
+
+// sound
+let ac = null, muted = false, noise = null;
+function initAudio() {
+  if (!ac) {
+    try {
+      ac = new (window.AudioContext || window.webkitAudioContext)();
+      noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+      const d = noise.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    } catch (e) { ac = null; }
+  }
+  if (ac && ac.state == 'suspended') ac.resume().catch(() => {});
+}
+function tone(f1, f2, len, type, vol) {
+  if (muted || !ac) return;
+  const t = ac.currentTime, o = ac.createOscillator(), v = ac.createGain();
+  o.type = type || 'square';
+  o.frequency.setValueAtTime(f1, t);
+  o.frequency.exponentialRampToValueAtTime(Math.max(30, f2), t + len);
+  v.gain.setValueAtTime(vol || 0.06, t);
+  v.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  o.connect(v).connect(ac.destination);
+  o.start(t);
+  o.stop(t + len + 0.02);
+}
+function bang(len, vol, f) {
+  if (muted || !ac || !noise) return;
+  const t = ac.currentTime, src = ac.createBufferSource(), lp = ac.createBiquadFilter(), v = ac.createGain();
+  src.buffer = noise;
+  lp.type = 'lowpass';
+  lp.frequency.setValueAtTime(f, t);
+  lp.frequency.exponentialRampToValueAtTime(60, t + len);
+  v.gain.setValueAtTime(vol, t);
+  v.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  src.connect(lp).connect(v).connect(ac.destination);
+  src.start(t);
+  src.stop(t + len + 0.05);
+}
+const snd = {
+  shot: () => tone(1400, 500, 0.05, 'square', 0.035),
+  hit:  () => bang(0.35, 0.18, 1400),
+  dead: () => { bang(1.2, 0.35, 700); tone(220, 40, 1.0, 'sawtooth', 0.08); },
+  pop:  () => tone(500, 900, 0.08, 'triangle', 0.06),
+  land: () => tone(160, 120, 0.06, 'square', 0.04),
+  drop: () => tone(900, 300, 0.5, 'triangle', 0.04),
+};
+
+let hiscore = 0;
+try { hiscore = +localStorage.getItem('desantas.best') || 0; } catch (e) {}
+
+const stars = [];
+for (let i = 0; i < 46; i++) {
+  stars.push({ x: Math.random() * W, y: 26 + Math.random() * (GROUND - 120), c: Math.random() < 0.3 ? '#3a6bff' : '#5a5f80' });
+}
+
+let G, state = 'title', stateTime = 0;
+
+function newGame() {
+  G = {
+    time: 0, score: 0, angle: -Math.PI / 2,
+    shotTimer: 0, burstLeft: BURST, triggerWasDown: false,
+    bullets: [], helis: [], jets: [], men: [], bombs: [], bits: [],
+    heliTimer: 0.6, jetTimer: 30, shake: 0, blowAt: 0,
+  };
+}
+newGame();
+
+const rand = (a, b) => a + Math.random() * (b - a);
+const level = () => 1 + G.time / 50;
+function addScore(n) { G.score = Math.max(0, G.score + n); }
+
+function explode(x, y, n, colors, speed) {
+  speed = speed || 120;
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, v = Math.random() * speed;
+    G.bits.push({
+      x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40,
+      life: rand(0.4, 1.1), c: colors[i % colors.length], s: Math.random() < 0.3 ? 3 : 2,
+    });
+  }
+}
+
+// input
+const keys = {}, mouse = { x: GUN_X, y: 0, over: false, down: false };
+
+addEventListener('keydown', e => {
+  const k = e.key;
+  if (k == 'ArrowLeft' || k == 'ArrowRight' || k == 'ArrowUp' || k == ' ') e.preventDefault();
+  keys[k.toLowerCase()] = true;
+  initAudio();
+  if ((k == 'Enter' || k == ' ') && (state == 'title' || (state == 'over' && stateTime > 0.8))) startGame();
+  else if (k == 'Enter' && state == 'pause') pause();
+  else if (k == 'p' || k == 'P' || k == 'Escape') pause();
+  else if (k == 'm' || k == 'M') toggleSound();
+});
+addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+
+function mousePos(e) {
+  const r = cv.getBoundingClientRect();
+  mouse.x = (e.clientX - r.left) / r.width * W;
+  mouse.y = (e.clientY - r.top) / r.height * H;
+}
+cv.addEventListener('pointerdown', e => {
+  initAudio();
+  mousePos(e);
+  mouse.over = true;
+  if (state == 'title' || (state == 'over' && stateTime > 0.8)) { startGame(); return; }
+  if (state == 'pause') { pause(); return; }
+  mouse.down = true;
+  try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+});
+cv.addEventListener('pointermove', e => { mousePos(e); mouse.over = true; });
+cv.addEventListener('pointerup', () => { mouse.down = false; });
+cv.addEventListener('pointercancel', () => { mouse.down = false; });
+cv.addEventListener('pointerleave', () => { mouse.down = false; mouse.over = false; });
+
+const btnStart = document.getElementById('bStart');
+const btnPause = document.getElementById('bPause');
+const btnSound = document.getElementById('bSound');
+btnStart.addEventListener('click', () => { initAudio(); startGame(); });
+btnPause.addEventListener('click', () => { initAudio(); pause(); });
+btnSound.addEventListener('click', () => { initAudio(); toggleSound(); });
+
+function setState(s) {
+  state = s;
+  stateTime = 0;
+  btnStart.textContent = s == 'title' ? 'Start' : 'Restart';
+  btnPause.textContent = s == 'pause' ? 'Resume' : 'Pause';
+}
+function startGame() { newGame(); setState('play'); }
+function pause() {
+  if (state == 'play') setState('pause');
+  else if (state == 'pause') setState('play');
+}
+function toggleSound() {
+  muted = !muted;
+  btnSound.textContent = muted ? 'Sound: off' : 'Sound: on';
+}
+
+function spawnHeli() {
+  const dir = Math.random() < 0.5 ? 1 : -1, lv = level();
+  const drops = [];
+  let n = 0;
+  if (Math.random() < Math.min(0.85, 0.35 + lv * 0.15)) n = Math.random() < 0.25 * lv ? 2 : 1;
+  for (let i = 0; i < n; i++) {
+    let x;
+    do { x = rand(20, W - 20); } while (Math.abs(x - GUN_X) < 48);   // nobody lands on the gun
+    drops.push(x);
+  }
+  G.helis.push({ x: dir > 0 ? -34 : W + 2, y: rand(32, 160), dir, speed: rand(70, 105) + lv * 12, drops, rotor: 0 });
+}
+
+function spawnJet() {
+  const dir = Math.random() < 0.5 ? 1 : -1, y = rand(30, 60), vx = (210 + level() * 15) * dir;
+  // work out where to let the bomb go so it lands on the gun
+  const t = Math.sqrt(2 * (GUN_Y - (y + 10)) / 120);
+  G.jets.push({ x: dir > 0 ? -34 : W + 2, y, dir, vx, dropX: GUN_X - vx * t, dropped: false });
+}
+
+function shoot() {
+  const c = Math.cos(G.angle), s = Math.sin(G.angle);
+  G.bullets.push({ x: GUN_X + c * 30, y: GUN_Y + s * 30, vx: c * 560, vy: s * 560 });
+  addScore(-1);
+  snd.shot();
+}
+
+function trigger(dt) {
+  const down = keys[' '] || keys['arrowup'] || keys['w'] || mouse.down;
+  G.shotTimer -= dt;
+  if (!down) {
+    // let go of the trigger - next press starts a fresh burst (but not instantly)
+    if (G.triggerWasDown) { G.burstLeft = BURST; G.shotTimer = Math.max(G.shotTimer, 0.15); }
+    G.triggerWasDown = false;
+    return;
+  }
+  G.triggerWasDown = true;
+  if (G.shotTimer > 0) return;
+  shoot();
+  G.burstLeft--;
+  if (G.burstLeft > 0) {
+    G.shotTimer = SHOT_GAP;
+  } else {
+    G.burstLeft = BURST;
+    G.shotTimer = BURST_PAUSE;
+  }
+}
+
+const landed = side => G.men.filter(m => m.st == 'land' && m.side == side);
+
+function gunHit() {
+  if (state == 'boom' || state == 'over') return;
+  setState('boom');
+  explode(GUN_X, GUN_Y, 90, [col.w, col.y, col.r, col.b], 230);
+  G.shake = 0.8;
+  snd.dead();
+}
+
+function update(dt) {
+  stateTime += dt;
+  if (state == 'pause' || state == 'title') return;
+  G.time += dt;
+  G.shake = Math.max(0, G.shake - dt);
+
+  for (const p of G.bits) {
+    p.vy += 260 * dt;
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.life -= dt;
+    if (p.y > GROUND) { p.y = GROUND; p.vy *= -0.3; p.vx *= 0.6; }
+  }
+  G.bits = G.bits.filter(p => p.life > 0);
+
+  if (state == 'boom') {
+    if (stateTime > 2.2) gameOver();
+    return;
+  }
+  if (state == 'over') return;
+
+  const lv = level();
+  const playing = state == 'play';
+
+  if (playing) {
+    if (keys['arrowleft'] || keys['a']) G.angle -= 2.6 * dt;
+    if (keys['arrowright'] || keys['d']) G.angle += 2.6 * dt;
+    if (mouse.over && mouse.y < GUN_Y - 4) G.angle = Math.atan2(mouse.y - GUN_Y, mouse.x - GUN_X);
+    G.angle = Math.max(-Math.PI + 0.12, Math.min(-0.12, G.angle));
+    trigger(dt);
+
+    G.heliTimer -= dt;
+    if (G.heliTimer <= 0) { spawnHeli(); G.heliTimer = rand(1.1, 2.3) / Math.sqrt(lv); }
+    if (G.time > 30) {
+      G.jetTimer -= dt;
+      if (G.jetTimer <= 0) { spawnJet(); G.jetTimer = rand(7, 13) / Math.sqrt(lv); }
+    }
+  }
+
+  for (const b of G.bullets) { b.x += b.vx * dt; b.y += b.vy * dt; }
+  G.bullets = G.bullets.filter(b => !b.dead && b.x > -10 && b.x < W + 10 && b.y > -10);
+
+  for (const h of G.helis) {
+    h.x += h.speed * h.dir * dt;
+    h.rotor += dt * 18;
+    const cx = h.x + 16;
+    h.drops = h.drops.filter(dx => {
+      const passed = h.dir > 0 ? cx >= dx : cx <= dx;
+      if (!passed) return true;
+      if (playing) {
+        G.men.push({ x: dx, y: h.y + 14, vy: 30, st: 'fall', openAt: h.y + 14 + rand(28, 70), side: dx < GUN_X ? 'L' : 'R' });
+      }
+      return false;
+    });
+  }
+  G.helis = G.helis.filter(h => !h.dead && h.x > -40 && h.x < W + 40);
+
+  for (const j of G.jets) {
+    j.x += j.vx * dt;
+    const cx = j.x + 16;
+    if (!j.dropped && playing && (j.dir > 0 ? cx >= j.dropX : cx <= j.dropX)) {
+      j.dropped = true;
+      G.bombs.push({ x: cx, y: j.y + 10, vx: j.vx, vy: 0 });
+      snd.drop();
+    }
+  }
+  G.jets = G.jets.filter(j => !j.dead && j.x > -40 && j.x < W + 40);
+
+  for (const b of G.bombs) {
+    b.vy += 120 * dt;
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+    if (Math.abs(b.x - GUN_X) < 30 && b.y > GUN_Y - 10) {
+      b.dead = true;
+      gunHit();
+    } else if (b.y >= GROUND - 4) {
+      b.dead = true;
+      explode(b.x, GROUND - 2, 18, [col.r, col.y]);
+      snd.hit();
+    }
+  }
+  G.bombs = G.bombs.filter(b => !b.dead && b.x > -20 && b.x < W + 20);
+
+  for (const m of G.men) {
+    if (m.st == 'fall') {
+      m.vy += 180 * dt;
+      m.y += m.vy * dt;
+      if (m.y >= m.openAt) { m.st = 'chute'; m.vy = 34; snd.pop(); }
+    } else if (m.st == 'chute') {
+      m.y += m.vy * dt;
+    } else if (m.st == 'free') {
+      m.vy += 300 * dt;
+      m.y += m.vy * dt;
+    } else if (m.st == 'walk') {
+      const tx = m.side == 'L' ? GUN_X - 40 : GUN_X + 40;
+      m.x += Math.sign(tx - m.x) * 42 * dt;
+      m.step = (m.step || 0) + dt;
+      if (Math.abs(tx - m.x) < 2 && state == 'assault' && !G.blowAt) G.blowAt = G.time + 0.7;
+    }
+
+    if ((m.st == 'chute' || m.st == 'fall') && m.y + 14 >= GROUND) {
+      m.y = GROUND - 14;
+      m.st = 'land';
+      snd.land();
+    } else if (m.st == 'free' && m.y + 14 >= GROUND) {
+      // splat - and takes out whoever is standing underneath
+      m.dead = true;
+      explode(m.x, GROUND - 3, 10, [col.w, col.r], 80);
+      for (const o of G.men) {
+        if (o != m && o.st == 'land' && Math.abs(o.x - m.x) < 14) {
+          o.dead = true;
+          explode(o.x, GROUND - 6, 10, [col.w, col.r], 80);
+          addScore(5);
+        }
+      }
+      snd.hit();
+    }
+  }
+  G.men = G.men.filter(m => !m.dead && m.y < H + 20);
+
+  if (playing) {
+    for (const side of ['L', 'R']) {
+      const group = landed(side);
+      if (group.length >= 4) {
+        setState('assault');
+        group.forEach(m => m.st = 'walk');
+        tone(300, 120, 0.6, 'sawtooth', 0.06);
+        break;
+      }
+    }
+  }
+  if (state == 'assault' && G.blowAt && G.time >= G.blowAt) gunHit();
+
+  checkHits();
+}
+
+function checkHits() {
+  for (const b of G.bullets) {
+    for (const h of G.helis) {
+      if (b.dead) break;
+      if (!h.dead && b.x > h.x && b.x < h.x + 32 && b.y > h.y && b.y < h.y + 16) {
+        h.dead = b.dead = true;
+        addScore(10);
+        explode(h.x + 16, h.y + 8, 28, [col.g, col.w, col.y]);
+        snd.hit();
+      }
+    }
+    for (const j of G.jets) {
+      if (b.dead) break;
+      if (!j.dead && b.x > j.x && b.x < j.x + 32 && b.y > j.y && b.y < j.y + 10) {
+        j.dead = b.dead = true;
+        addScore(20);
+        explode(j.x + 16, j.y + 5, 28, [col.r, col.w, col.y]);
+        snd.hit();
+      }
+    }
+    for (const o of G.bombs) {
+      if (b.dead) break;
+      if (!o.dead && Math.abs(b.x - o.x) < 6 && Math.abs(b.y - o.y) < 7) {
+        o.dead = b.dead = true;
+        addScore(30);
+        explode(o.x, o.y, 22, [col.r, col.y, col.w]);
+        snd.hit();
+      }
+    }
+    for (const m of G.men) {
+      if (b.dead) break;
+      if (m.dead) continue;
+      if (m.st == 'chute' && b.x > m.x - 11 && b.x < m.x + 11 && b.y > m.y - 11 && b.y < m.y) {
+        b.dead = true;
+        m.st = 'free';
+        m.vy = 40;
+        addScore(5);
+        explode(m.x, m.y - 6, 8, [col.r, col.w], 60);
+        snd.pop();
+      } else if (m.st != 'walk' && b.x > m.x - 7 && b.x < m.x + 7 && b.y > m.y && b.y < m.y + 14) {
+        b.dead = m.dead = true;
+        addScore(5);
+        explode(m.x, m.y + 7, 12, [col.w, col.r], 70);
+        snd.hit();
+      }
+    }
+  }
+}
+
+function gameOver() {
+  setState('over');
+  if (G.score > hiscore) {
+    hiscore = G.score;
+    try { localStorage.setItem('desantas.best', String(hiscore)); } catch (e) {}
+  }
+}
+
+function say(txt, x, y, size, color, align) {
+  g.font = font(size);
+  g.textAlign = align || 'center';
+  g.textBaseline = 'middle';
+  g.fillStyle = '#0033aa';
+  g.fillText(txt, x + 2, y + 2);
+  g.fillStyle = color;
+  g.fillText(txt, x, y);
+}
+
+function drawGun() {
+  if (state == 'boom' && stateTime > 0.15) {
+    g.fillStyle = '#333a66';
+    g.fillRect(GUN_X - 30, GROUND - 8, 60, 8);
+    return;
+  }
+  g.fillStyle = col.b;
+  g.fillRect(GUN_X - 32, GROUND - 26, 64, 26);
+  g.fillStyle = col.w;
+  for (let i = 0; i < 4; i++) g.fillRect(GUN_X - 28 + i * 16, GROUND - 22, 8, 4);
+  g.fillRect(GUN_X - 32, GROUND - 26, 64, 2);
+  g.fillStyle = col.g;
+  g.beginPath();
+  g.arc(GUN_X, GROUND - 26, 13, Math.PI, 0);
+  g.fill();
+  g.strokeStyle = col.w;
+  g.lineWidth = 5;
+  g.beginPath();
+  g.moveTo(GUN_X, GUN_Y);
+  g.lineTo(GUN_X + Math.cos(G.angle) * 30, GUN_Y + Math.sin(G.angle) * 30);
+  g.stroke();
+  g.fillStyle = col.y;
+  g.fillRect(GUN_X - 2, GUN_Y - 2, 4, 4);
+}
+
+function drawMan(m) {
+  const legsOut = m.st == 'walk' && Math.floor((m.step || 0) * 8) % 2;
+  if (m.st == 'chute') g.drawImage(img.chute, Math.round(m.x - 11), Math.round(m.y - 10));
+  g.drawImage(legsOut ? img.man2 : img.man, Math.round(m.x - 7), Math.round(m.y));
+}
+
+function draw() {
+  g.save();
+  if (G.shake > 0) g.translate(rand(-4, 4) * G.shake, rand(-4, 4) * G.shake);
+  g.fillStyle = '#000';
+  g.fillRect(-10, -10, W + 20, H + 20);
+  for (const s of stars) { g.fillStyle = s.c; g.fillRect(s.x, s.y, 2, 2); }
+
+  g.fillStyle = col.g;
+  g.fillRect(0, GROUND, W, 3);
+  g.fillStyle = col.d;
+  for (let x = 0; x < W; x += 12) g.fillRect(x, GROUND + 7 + (x / 12 % 2) * 6, 6, 2);
+
+  drawGun();
+
+  for (const h of G.helis) {
+    g.drawImage(h.dir > 0 ? img.heli : img.heliF, Math.round(h.x), Math.round(h.y));
+    const r = Math.abs(Math.sin(h.rotor)) * 15 + 3;
+    g.fillStyle = col.w;
+    g.fillRect(Math.round(h.x + 16 - r), Math.round(h.y) - 1, Math.round(r * 2), 2);
+  }
+  for (const j of G.jets) g.drawImage(j.dir > 0 ? img.jet : img.jetF, Math.round(j.x), Math.round(j.y));
+  for (const b of G.bombs) g.drawImage(img.bomb, Math.round(b.x - 3), Math.round(b.y - 4));
+  for (const m of G.men) drawMan(m);
+
+  g.fillStyle = col.y;
+  for (const b of G.bullets) g.fillRect(Math.round(b.x) - 1, Math.round(b.y) - 1, 3, 3);
+  for (const p of G.bits) {
+    g.globalAlpha = Math.min(1, p.life * 2);
+    g.fillStyle = p.c;
+    g.fillRect(Math.round(p.x), Math.round(p.y), p.s, p.s);
+  }
+  g.globalAlpha = 1;
+  g.restore();
+
+  say('SCORE ' + String(G.score).padStart(5, '0'), 14, 14, 10, col.w, 'left');
+  say('HI-SCORE ' + String(hiscore).padStart(5, '0'), W - 14, 14, 10, col.r, 'right');
+
+  // how many troopers on each side (4 = game over)
+  for (const side of ['L', 'R']) {
+    const n = Math.min(4, landed(side).length);
+    for (let i = 0; i < 4; i++) {
+      const x = side == 'L' ? 14 + i * 12 : W - 22 - i * 12;
+      g.fillStyle = i < n ? col.r : '#2a2f5a';
+      g.fillRect(x, H - 12, 8, 8);
+    }
+  }
+
+  const blink = Math.floor(performance.now() / 500) % 2;
+  if (state == 'title') {
+    say('PARADROP', W / 2, 130, 30, col.r);
+    say('SHOOT THEM BEFORE THEY LAND', W / 2, 180, 10, col.w);
+    if (blink) say('PRESS ENTER OR TAP', W / 2, 230, 12, col.y);
+  } else if (state == 'pause') {
+    say('PAUSED', W / 2, 160, 24, col.y);
+    say('P OR TAP TO RESUME', W / 2, 205, 10, col.w);
+  } else if (state == 'assault' && blink) {
+    say('TROOPERS ATTACK!', W / 2, 120, 14, col.r);
+  } else if (state == 'over') {
+    say('GAME OVER', W / 2, 130, 22, col.r);
+    say('SCORE ' + G.score, W / 2, 175, 12, col.w);
+    if (G.score >= hiscore && G.score > 0) say('NEW HI-SCORE!', W / 2, 205, 10, col.y);
+    if (blink && stateTime > 0.8) say('PRESS ENTER OR TAP', W / 2, 250, 10, col.y);
+  }
+}
+
+let lastT = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - lastT) / 1000);
+  lastT = now;
+  update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+
+if (document.fonts && document.fonts.load) document.fonts.load(font(10)).catch(() => {});
+setState('title');
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
