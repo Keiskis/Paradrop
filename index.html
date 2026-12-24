@@ -42,6 +42,20 @@ canvas{display:block;width:100%;aspect-ratio:8/5;background:#000;border-radius:8
 </section>
 
 <style>
+.pad{display:none;max-width:1000px;margin:12px auto 0;padding:0 16px;gap:12px;align-items:stretch;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.pad button{min-height:72px;font-size:22px;border-radius:16px;touch-action:none}
+.pad .turn{flex:1}
+.pad .fire{flex:1.6;background:var(--red);color:#fff;font-size:16px}
+.pad button.on{transform:translateY(2px);box-shadow:none;filter:brightness(1.3)}
+@media (pointer:coarse){.pad{display:flex}}
+</style>
+<div class="pad" id="pad">
+  <button class="turn" id="tL" aria-label="Rotate left">◀</button>
+  <button class="turn" id="tR" aria-label="Rotate right">▶</button>
+  <button class="fire" id="tF">FIRE</button>
+</div>
+
+<style>
 .bar{max-width:1000px;margin:14px auto 0;padding:0 16px;display:flex;flex-wrap:wrap;gap:10px}
 button{font:12px "Press Start 2P",monospace;min-height:44px;padding:0 16px;border:0;border-radius:10px;background:#252a5a;color:var(--ink);cursor:pointer;box-shadow:0 3px 0 #0006}
 button.go{background:var(--red);color:#fff}
@@ -70,7 +84,8 @@ button:active{transform:translateY(2px);box-shadow:none}
     <ul>
       <li><span>Rotate barrel</span><b>← → or A D</b></li>
       <li><span>Fire</span><b>Space or ↑</b></li>
-      <li><span>Mouse or finger</span><b>aim and hold</b></li>
+      <li><span>Mouse</span><b>aim and hold</b></li>
+      <li><span>Phone</span><b>◀ ▶ and FIRE, tap to aim</b></li>
       <li><span>Pause / sound</span><b>P / M</b></li>
     </ul>
   </div>
@@ -285,10 +300,20 @@ cv.addEventListener('pointerdown', e => {
   mouse.over = true;
   if (state == 'title' || (state == 'over' && stateTime > 0.8)) { startGame(); return; }
   if (state == 'pause') { pause(); return; }
+  if (e.pointerType == 'touch') {
+    // on a phone a tap only turns the gun, FIRE button does the shooting
+    if (mouse.y < GUN_Y - 4) G.angle = Math.atan2(mouse.y - GUN_Y, mouse.x - GUN_X);
+    mouse.over = false;
+    return;
+  }
   mouse.down = true;
   try { cv.setPointerCapture(e.pointerId); } catch (err) {}
 });
-cv.addEventListener('pointermove', e => { mousePos(e); mouse.over = true; });
+cv.addEventListener('pointermove', e => {
+  if (e.pointerType == 'touch') return;
+  mousePos(e);
+  mouse.over = true;
+});
 cv.addEventListener('pointerup', () => { mouse.down = false; });
 cv.addEventListener('pointercancel', () => { mouse.down = false; });
 cv.addEventListener('pointerleave', () => { mouse.down = false; mouse.over = false; });
@@ -299,6 +324,31 @@ const btnSound = document.getElementById('bSound');
 btnStart.addEventListener('click', () => { initAudio(); startGame(); });
 btnPause.addEventListener('click', () => { initAudio(); pause(); });
 btnSound.addEventListener('click', () => { initAudio(); toggleSound(); });
+
+// phone buttons
+function holdButton(id, key, onPress) {
+  const el = document.getElementById(id);
+  const up = () => { keys[key] = false; el.classList.remove('on'); };
+  el.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    initAudio();
+    if (onPress && onPress()) return;
+    keys[key] = true;
+    el.classList.add('on');
+    try { el.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointercancel', up);
+  el.addEventListener('lostpointercapture', up);
+  el.addEventListener('contextmenu', e => e.preventDefault());
+}
+holdButton('tL', 'arrowleft');
+holdButton('tR', 'arrowright');
+holdButton('tF', 'fire', () => {
+  if (state == 'title' || (state == 'over' && stateTime > 0.8)) { startGame(); return true; }
+  if (state == 'pause') { pause(); return true; }
+  return false;
+});
 
 function setState(s) {
   state = s;
@@ -344,7 +394,7 @@ function shoot() {
 }
 
 function trigger(dt) {
-  const down = keys[' '] || keys['arrowup'] || keys['w'] || mouse.down;
+  const down = keys[' '] || keys['arrowup'] || keys['w'] || keys['fire'] || mouse.down;
   G.shotTimer -= dt;
   if (!down) {
     // let go of the trigger - next press starts a fresh burst (but not instantly)
