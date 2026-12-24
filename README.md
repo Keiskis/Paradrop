@@ -1,6 +1,6 @@
 # Paradrop
 
-A small browser remake of the paratrooper shooter I used to play on my first computer, a **BK-0011**, back when I was a kid.
+A small browser remake of the paratrooper shooter I used to play on my first computer, a Soviet **BK-0011**, back when I was a kid.
 
 Helicopters fly over and drop paratroopers. You sit in a turret and try to shoot them down before they land. If four of them gather on one side of the turret, they storm it and blow it up. After half a minute jets start showing up too, dropping bombs straight at you.
 
@@ -31,7 +31,7 @@ The gun fires in bursts of 4 rounds. You can't hold the trigger and spray foreve
 
 Shoot a parachute and the trooper falls like a stone, taking out anyone standing below him.
 
-<img src="paradrop.png" alt="Paradrop on a phone" width="300">
+<img src="phone.png" alt="Paradrop on a phone" width="300">
 
 ## Running it
 

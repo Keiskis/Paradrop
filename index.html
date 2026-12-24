@@ -628,7 +628,7 @@ function say(txt, x, y, size, color, align) {
 }
 
 function drawGun() {
-  if (state == 'boom' && stateTime > 0.15) {
+  if ((state == 'boom' && stateTime > 0.15) || state == 'over') {   // wreck stays until restart
     g.fillStyle = '#333a66';
     g.fillRect(GUN_X - 30, GROUND - 8, 60, 8);
     return;
